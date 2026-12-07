@@ -535,6 +535,26 @@ html.m-enter:not(.m-enter-done) .doc-desc { opacity: 0; }
 
 .cover .btn { position: absolute; left: var(--s-4); bottom: var(--s-4); }
 
+/* ---------- Modo leitura / edição ----------
+   Por padrão o documento só se lê. "Editar" liga a edição (html.is-editing),
+   "Concluir edição" salva e volta à leitura. */
+
+.edit-toggle .ic-done { display: none; }
+html.is-editing .edit-toggle .ic-edit { display: none; }
+html.is-editing .edit-toggle .ic-done { display: inline; }
+html.is-editing .edit-toggle { background: var(--action); border-color: var(--action); color: var(--action-ink); }
+@media (hover: hover) and (pointer: fine) {
+  html.is-editing .edit-toggle:hover { background: color-mix(in oklab, var(--action) 84%, var(--bg)); border-color: transparent; }
+}
+
+html:not(.is-editing) .toolbar { display: none; }
+html:not(.is-editing) .doc-desc:empty::before,
+html:not(.is-editing) .editor .is-empty::before { content: none; }
+
+.new-section:disabled,
+.new-section:disabled:hover,
+.new-section:disabled:active { opacity: .38; cursor: not-allowed; transform: none; background: var(--action); }
+
 .cover-meta {
   position: absolute;
   right: var(--s-4);

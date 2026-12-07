@@ -270,7 +270,11 @@
   const statusText = $('#status-text');
   const tocEl = $('#toc');
   const toolbar = $('.toolbar');
+  const editToggle = $('#edit-toggle');
+  const editLabel = $('#edit-label');
+  const newSectionBtn = $('#new-section');
 
+  let editing = false; // modo leitura por padrão: nada muda até apertar Editar
   let currentId = null;
   let dirty = false;
   let saveTimer = null;
@@ -417,6 +421,8 @@
   function openProject(id, { initial = false } = {}) {
     const project = PROJECTS.find((p) => p.id === id) || PROJECTS[0];
     flush();
+    // Todo projeto abre só para leitura, inclusive ao trocar de projeto no meio de uma edição.
+    setEditing(false);
     const fromIndex = PROJECTS.findIndex((p) => p.id === currentId);
     const toIndex = PROJECTS.indexOf(project);
     currentId = project.id;
@@ -790,6 +796,7 @@
   }
 
   function addSection() {
+    if (!editing) return;
     const h = document.createElement('h2');
     h.appendChild(document.createElement('br'));
     const last = editor.lastElementChild;
@@ -943,16 +950,44 @@
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyN') { e.preventDefault(); addSection(); }
   });
 
-  $('#continue').addEventListener('click', () => {
-    const last = editor.lastElementChild;
-    editor.focus({ preventScroll: true });
-    if (last) {
-      const target = last.tagName === 'UL' || last.tagName === 'OL' ? last.lastElementChild || last : last;
-      placeCaret(target, target.textContent.length);
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  /* ---------- Modo leitura / edição ---------- */
+
+  function setEditing(on) {
+    if (!on) flush(); // sair da edição grava o que estiver pendente
+    editing = on;
+    document.documentElement.classList.toggle('is-editing', on);
+    [editor, descEl].forEach((el) => {
+      el.contentEditable = on ? 'true' : 'false';
+      el.setAttribute('aria-readonly', String(!on));
+    });
+    newSectionBtn.disabled = !on;
+    newSectionBtn.title = on ? 'Adicionar uma seção ao fim do documento (Alt+N)' : 'Aperte Editar para adicionar seções';
+    swapText(editLabel, on ? 'Concluir edição' : 'Editar');
+    editToggle.title = on ? 'Salvar e voltar ao modo leitura (Esc)' : 'Liberar o documento para edição';
+    if (!on && (editor.contains(document.activeElement) || descEl.contains(document.activeElement) || document.activeElement === editor || document.activeElement === descEl)) {
+      document.activeElement.blur();
     }
     updatePlaceholders();
     updateToolbar();
+    // A barra estava oculta: o indicador encaixa no lugar certo assim que ela aparece.
+    if (on) requestAnimationFrame(() => blockInd.place(toolbar.querySelector('[data-block].is-active'), false));
+  }
+
+  editToggle.addEventListener('click', () => {
+    if (editing) { setEditing(false); return; }
+    setEditing(true);
+    editor.focus({ preventScroll: true });
+    updatePlaceholders();
+    updateToolbar();
+  });
+
+  // Esc dentro do documento ou da descrição conclui a edição.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !editing) return;
+    if (!editor.contains(document.activeElement) && !descEl.contains(document.activeElement)) return;
+    e.preventDefault();
+    setEditing(false);
+    editToggle.focus({ preventScroll: true });
   });
 
   $('#print').addEventListener('click', () => { flush(); window.print(); });
