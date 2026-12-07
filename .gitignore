@@ -1,0 +1,7 @@
+# ligação local com a Vercel e estado das ferramentas
+.vercel
+.taste-skill
+.claude
+# cache e arquivos internos do graphify (o relatório e o grafo entram no repositório)
+graphify-out/cache
+graphify-out/.graphify_*
