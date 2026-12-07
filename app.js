@@ -97,7 +97,8 @@
 
   /* ---------- Documentos já escritos ----------
      Conteúdo que acompanha o app. Entra no lugar do modelo enquanto a pessoa não
-     editou o documento neste navegador; edições feitas aqui nunca são sobrescritas.
+     editou o documento neste navegador; edições feitas aqui não são sobrescritas, salvo
+     quando ainda são só o modelo com um retoque (veja isTemplateLike, mais abaixo).
      Ao mudar um texto abaixo, troque também o "version" para ele chegar a quem já abriu. */
 
   const situacao = (texto) => `<p><b>Situação atual:</b> ${texto}</p>`;
@@ -206,14 +207,52 @@
 
   let store = readStore();
 
+  /* Um documento editado aqui antes de o texto do projeto existir pode ser só o modelo
+     com algum retoque (ex.: uma palavra digitada para testar). Nesse caso o texto do
+     projeto entra no lugar, e a versão antiga fica guardada em REPLACED_KEY. */
+  const REPLACED_KEY = 'central-projetos:substituidos:v1';
+  const parseHtml = (html) => new DOMParser().parseFromString(`<body>${html || ''}</body>`, 'text/html').body;
+  const headingsOf = (html) => [...parseHtml(html).querySelectorAll('h2, h3')].map((h) => h.textContent.trim());
+  const wordsOf = (html) => parseHtml(html).textContent.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const MAX_NEW_WORDS = 8;
+  // Modelo com retoque: nenhum título novo e, somando documento e descrição, no máximo
+  // MAX_NEW_WORDS palavras que não estão no modelo. Uma frase de verdade já passa disso.
+  const isTemplateLike = (doc) => {
+    const base = template();
+    const baseHeadings = new Set(headingsOf(base));
+    if (!headingsOf(doc.html).every((h) => baseHeadings.has(h))) return false;
+    const baseWords = new Set(wordsOf(base));
+    const written = [...wordsOf(doc.html), ...wordsOf(doc.description)];
+    return written.filter((w) => !baseWords.has(w)).length <= MAX_NEW_WORDS;
+  };
+
+  const keepReplaced = (id, doc) => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(REPLACED_KEY)) || {};
+      kept[id] = { ...doc, replacedAt: Date.now() };
+      localStorage.setItem(REPLACED_KEY, JSON.stringify(kept));
+      return true;
+    } catch { return false; }
+  };
+
   const getDoc = (id) => {
-    const doc = store[id];
+    let doc = store[id];
     const seed = SEEDS[id];
+    // Editado só como retoque do modelo: guarda a versão antiga e deixa o texto do projeto entrar.
+    const replaced = Boolean(seed && doc && doc.updatedAt && !doc.seed && isTemplateLike(doc) && keepReplaced(id, doc));
+    if (replaced) doc = null;
     // O documento escrito entra se o daqui nunca foi editado, ou se veio de uma versão anterior dele.
     if (seed && (!doc || !doc.updatedAt || (doc.seed && doc.seed !== seed.version))) {
       store[id] = { html: seed.html, description: seed.description, updatedAt: seed.updatedAt, seed: seed.version };
     } else if (!doc) {
       store[id] = { html: template(), description: '', updatedAt: null };
+    }
+    // Grava a troca para a versão antiga não voltar ao recarregar (só este projeto, sobre o que está salvo).
+    if (replaced) {
+      const seeded = store[id];
+      store = readStore();
+      store[id] = seeded;
+      writeStore();
     }
     return store[id];
   };
